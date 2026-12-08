@@ -38,6 +38,20 @@ footer{padding:18px 22px;color:var(--muted);font-size:11px;text-align:center}hr{
 .owner-push-panel{max-width:1320px;margin:18px auto 0;padding:18px 22px;border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:18px}
 .owner-push-panel[hidden]{display:none}.owner-push-panel h2{font-size:18px;margin:0 0 6px}.owner-push-panel p{margin:0;max-width:780px;color:var(--muted);font-size:14px;line-height:1.6}.owner-push-panel button{flex-shrink:0;min-height:44px}
 @media(max-width:700px){.owner-push-panel{margin:12px;flex-direction:column;align-items:stretch;padding:16px}.owner-push-panel button{align-self:flex-start}}
+.lead-desk { margin-bottom: 18px; }
+.lead-desk .btn { min-height: 44px; }
+.lead-desk form { margin: 16px 0; }
+.lead-desk .field label { display: block; margin: 0 0 5px; }
+.lead-list { display: grid; gap: 12px; }
+.lead-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow-wrap: anywhere; }
+.lead-card h3 { margin: 0 0 6px; }
+.lead-card .actions { margin-top: 12px; }
+.lead-card details { margin-top: 12px; }
+@media (max-width: 600px) {
+  .lead-card .actions, .lead-desk > .actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .lead-card .actions > *, .lead-desk > .actions > * { text-align: center; }
+  .lead-desk input, .lead-desk select, .lead-desk textarea { font-size: 16px; }
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="owner-scope.css?v=12">
@@ -96,6 +110,28 @@ footer{padding:18px 22px;color:var(--muted);font-size:11px;text-align:center}hr{
 <div id="notice" class="notice"><strong>Cloud sync status:</strong> Sign in to sync business records. Manually added dashboard photos remain local to each device. Online payments and emailed documents are not connected.</div>
 <div class="topline"><div><h1 id="pageTitle">Dashboard</h1><div class="muted" id="pageSub">A simple overview of your jobs and money.</div></div><div class="actions"><button class="btn secondary" id="exportBtn">Export backup</button><button class="btn" id="quickAdd">+ Add enquiry</button></div></div>
 <section id="dashboard" class="page">
+<section class="card lead-desk" aria-labelledby="leadDeskTitle">
+  <h2 id="leadDeskTitle">Enquiry desk</h2>
+  <div class="actions">
+    <button type="button" class="btn" id="logPhone">Log a call</button>
+    <button type="button" class="btn secondary" id="logWhatsApp">Log WhatsApp</button>
+    <button type="button" class="btn secondary" id="openWebsiteInbox">Website enquiries</button>
+  </div>
+  <form id="quickLeadForm" class="hidden">
+    <h3 id="quickLeadHeading">Log an enquiry</h3>
+    <div class="fieldgrid">
+      <div class="field"><label for="leadName">Customer name</label><input id="leadName" name="customer" maxlength="150" required></div>
+      <div class="field"><label for="leadPhone">Phone number</label><input id="leadPhone" name="phone" type="tel" maxlength="40"></div>
+      <div class="field"><label for="leadLocation">Postcode or address (optional)</label><input id="leadLocation" name="address" maxlength="200"></div>
+      <div class="field"><label for="leadSource">How they found ATD</label><select id="leadSource" name="source"><option value="unknown">Not recorded</option><option value="google">Google Search or Maps</option><option value="recommendation">Recommendation</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="other">Other</option></select></div>
+      <div class="field full"><label for="leadWork">Work requested</label><textarea id="leadWork" name="description" maxlength="1500" required></textarea></div>
+    </div>
+    <div class="actions"><button class="btn" type="submit">Save enquiry</button><button class="btn secondary" type="button" id="cancelQuickLead">Cancel</button></div>
+  </form>
+  <p id="leadDeskStatus" role="status"></p>
+  <h3>Open customer enquiries</h3>
+  <div id="leadDeskList" class="lead-list"></div>
+</section>
 <div class="grid">
 <div class="card"><div class="metriclabel">Open enquiries</div><div class="metric" id="mEnquiries">0</div></div>
 <div class="card"><div class="metriclabel">Quotes issued</div><div class="metric" id="mQuotes">0</div></div>
@@ -117,8 +153,8 @@ footer{padding:18px 22px;color:var(--muted);font-size:11px;text-align:center}hr{
 <div class="field"><label>Phone</label><input id="ePhone" type="tel"></div>
 <div class="field"><label>Email</label><input id="eEmail" type="email"></div>
 <div class="field"><label>Preferred visit date</label><input id="eDate" type="date"></div>
-<div class="field full"><label>Property address *</label><input id="eAddress" required></div>
-<div class="field"><label>Service</label><select id="eService"><option>Painting & decorating</option><option>External painting</option><option>Bathroom refurbishment</option><option>Tiling</option><option>Carpentry</option><option>Plastering</option><option>General refurbishment</option><option>Other</option></select></div>
+<div class="field full"><label for="eAddress">Postcode or property address</label><input id="eAddress"></div>
+<div class="field"><label>Service</label><select id="eService"><option>Painting & decorating</option><option>External painting</option><option>Wallpapering</option><option>Bathroom refurbishment</option><option>Tiling</option><option>Carpentry</option><option>Plastering</option><option>General refurbishment</option><option>Other</option></select></div>
 <div class="field"><label>Status</label><select id="eStatus"><option>New</option><option>Contacted</option><option>Site visit booked</option><option>Quote required</option><option>Won</option><option>Lost</option></select></div>
 <div class="field full"><label>Job description</label><textarea id="eDescription" placeholder="Rooms, scope of work, access, materials..."></textarea></div>
 <div class="field full"><label>Photos (stored locally in this browser only)</label><input id="ePhotos" type="file" accept="image/*" multiple><div id="ePhotoPreview" class="photo-preview"></div></div>
@@ -216,7 +252,7 @@ function configValues(){
 }
 function initSupabase(){const c=configValues();if(!c.url||!c.key){supabaseClient=null;return false}try{supabaseClient=window.supabase.createClient(c.url.trim(),c.key.trim());supabaseClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){$('resetPasswordBox').classList.remove('hidden');$('resetStatus').textContent='Choose a new password below.';}});return true}catch(e){supabaseClient=null;return false}}
 async function connectAndRestoreSession(){if(!initSupabase()){setSignedInUI(false);return}try{const {data:{session}}=await supabaseClient.auth.getSession();if(session)await activateSession(session.user);else setSignedInUI(false)}catch(e){showConnectStatus('Could not connect: '+e.message)}}
-async function activateSession(user){currentUser=user;setSignedInUI(true);showSyncStatus('Signed in as '+user.email+'. Loading cloud records…');try{const {data,error}=await supabaseClient.from('atd_business_data').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;if(data&&data.data){isLoadingCloud=true;mergeRemote(data.data);isLoadingCloud=false;cloudReady=true;showSyncStatus('Cloud records loaded. Changes will sync automatically. Photos remain local.')}else{const hasLocal=Object.values(state).some(a=>a.length);if(hasLocal){if(confirm('No cloud record exists yet. Upload the business records currently on this device to your account?')){cloudReady=true;await saveCloudNow()}else{cloudReady=false;showSyncStatus('Your existing local records were kept unchanged. Export a backup before choosing how to move them to the cloud.');return}}else{isLoadingCloud=true;state={enquiries:[],quotes:[],calendar:[],expenses:[],gallery:[]};for(const k of Object.keys(keys))write(k,state[k]);renderAll();isLoadingCloud=false;cloudReady=true;await saveCloudNow()}}}catch(e){cloudReady=false;showSyncStatus('Cloud load failed: '+e.message+' — check that the SQL table and policies were created.')} }
+async function activateSession(user){cloudReady=false;currentUser=user;setSignedInUI(true);showSyncStatus('Signed in as '+user.email+'. Loading cloud records…');try{const {data,error}=await supabaseClient.from('atd_business_data').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;if(data&&data.data){isLoadingCloud=true;mergeRemote(data.data);isLoadingCloud=false;cloudReady=true;showSyncStatus('Cloud records loaded. Changes will sync automatically. Photos remain local.')}else{const hasLocal=Object.values(state).some(a=>a.length);if(hasLocal){if(confirm('No cloud record exists yet. Upload the business records currently on this device to your account?')){cloudReady=true;await saveCloudNow()}else{cloudReady=false;showSyncStatus('Your existing local records were kept unchanged. Export a backup before choosing how to move them to the cloud.');return}}else{isLoadingCloud=true;state={enquiries:[],quotes:[],calendar:[],expenses:[],gallery:[]};for(const k of Object.keys(keys))write(k,state[k]);renderAll();isLoadingCloud=false;cloudReady=true;await saveCloudNow()}}}catch(e){cloudReady=false;showSyncStatus('Cloud load failed: '+e.message+' — check that the SQL table and policies were created.')}finally{isLoadingCloud=false;renderAll()} }
 function scheduleCloudSave(){clearTimeout(saveTimer);showSyncStatus('Changes saved on this device; cloud sync pending…');saveTimer=setTimeout(()=>saveCloudNow(),900)}
 async function saveCloudNow(){if(!supabaseClient||!currentUser||!cloudReady)return;try{const {error}=await supabaseClient.from('atd_business_data').upsert({user_id:currentUser.id,data:localSnapshot(),updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error;showSyncStatus('Synced to cloud at '+new Date().toLocaleTimeString()+'. Manually added dashboard photos remain local.')}catch(e){showSyncStatus('Cloud sync failed: '+e.message+' — your local browser copy is still saved.');console.error(e)}}
 
@@ -308,7 +344,7 @@ $('cancelEnquiry').onclick=()=>$('enquiryForm').classList.add('hidden');
 $('enquirySearch').addEventListener('input',renderEnquiries);
 $('ePhotos').addEventListener('change',async()=>{let files=[...$('ePhotos').files].slice(0,6);$('ePhotoPreview').innerHTML='';for(let f of files){let img=document.createElement('img');img.alt=f.name;img.src=await compressImage(f);$('ePhotoPreview').appendChild(img)}});
 function compressImage(file){return new Promise(resolve=>{let r=new FileReader();r.onload=()=>{let im=new Image();im.onload=()=>{let c=document.createElement('canvas'),scale=Math.min(1,900/im.width,900/im.height);c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext('2d').drawImage(im,0,0,c.width,c.height);resolve(c.toDataURL('image/jpeg',.68))};im.onerror=()=>resolve(r.result);im.src=r.result};r.onerror=()=>resolve('');r.readAsDataURL(file)})}
-$('enquiryForm').onsubmit=async e=>{e.preventDefault();let old=state.enquiries.find(x=>x.id===$('enquiryId').value);let photos=old?.photos||[];for(let f of [...$('ePhotos').files].slice(0,6)){let src=await compressImage(f);if(src)photos.push(src)}let item={id:$('enquiryId').value||id(),name:$('eName').value.trim(),phone:$('ePhone').value,email:$('eEmail').value,date:$('eDate').value,address:$('eAddress').value.trim(),service:$('eService').value,status:$('eStatus').value,description:$('eDescription').value,photos};let i=state.enquiries.findIndex(x=>x.id===item.id);if(i>=0)state.enquiries[i]=item;else state.enquiries.push(item);persist('enquiries');$('enquiryForm').classList.add('hidden');e.target.reset();$('ePhotoPreview').innerHTML=''};
+$('enquiryForm').onsubmit=async e=>{e.preventDefault();let old=state.enquiries.find(x=>x.id===$('enquiryId').value);let photos=old?.photos||[];for(let f of [...$('ePhotos').files].slice(0,6)){let src=await compressImage(f);if(src)photos.push(src)}let item={...old,id:$('enquiryId').value||id(),name:$('eName').value.trim(),phone:$('ePhone').value,email:$('eEmail').value,date:$('eDate').value,address:$('eAddress').value.trim(),service:$('eService').value,status:$('eStatus').value,description:$('eDescription').value,photos};let i=state.enquiries.findIndex(x=>x.id===item.id);if(i>=0)state.enquiries[i]=item;else state.enquiries.push(item);persist('enquiries');$('enquiryForm').classList.add('hidden');e.target.reset();$('ePhotoPreview').innerHTML=''};
 window.editEnquiry=idv=>{let x=state.enquiries.find(x=>x.id===idv);if(!x)return;showPage('enquiries');$('enquiryForm').classList.remove('hidden');$('enquiryFormTitle').textContent='Edit customer enquiry';$('enquiryId').value=x.id;$('eName').value=x.name;$('ePhone').value=x.phone||'';$('eEmail').value=x.email||'';$('eDate').value=x.date||'';$('eAddress').value=x.address;$('eService').value=x.service;$('eStatus').value=x.status;$('eDescription').value=x.description||'';$('ePhotoPreview').innerHTML=(x.photos||[]).map(src=>`<img src="${src}" alt="Enquiry photo">`).join('')};
 window.makeQuote=idv=>{let x=state.enquiries.find(x=>x.id===idv);showPage('quotes');$('quoteForm').classList.remove('hidden');$('quoteForm').reset();$('quoteId').value='';$('qCustomer').value=x?.name||'';$('qJob').value=x?.service||'';updateQuoteCalc()};
 $('newQuote').onclick=()=>{$('quoteForm').classList.remove('hidden');$('quoteForm').reset();$('quoteId').value='';$('qDeposit').value=30;$('qMidPercent').value=40;$('qPaid').value=0;updateQuoteCalc()};
@@ -352,7 +388,8 @@ const savedConfig=configValues();$('sbUrl').value=savedConfig.url;$('sbKey').val
 renderAll();setSignedInUI(false);connectAndRestoreSession();
 </script>
 <script src="enquiry-schema.js?v=5"></script>
-<script src="owner-scope.js?v=11"></script>
+<script src="owner-scope.js?v=lead-desk-1"></script>
 <script src="owner-app.js?v=1"></script>
 <script src="owner-workflow.js?v=2"></script>
+<script src="owner-leads.js?v=1"></script>
 </body></html>
