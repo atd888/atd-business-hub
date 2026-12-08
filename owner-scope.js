@@ -140,9 +140,11 @@
  byId('addQuoteLine').addEventListener('click',()=>addCostLine('labour'));
  document.querySelectorAll('[data-add-cost]').forEach(button=>button.addEventListener('click',()=>addCostLine(button.dataset.addCost)));
 
+ let activeCustomerEnquiryId=null;
  function openQuote(quote){
   showPage('quotes');form.classList.remove('hidden');form.reset();
   const x=quote||{};
+  activeCustomerEnquiryId=x.customerEnquiryId||null;
   for(const [key,value] of Object.entries({quoteId:x.id||'',qCustomer:x.customer||'',qJob:x.job||'',qType:x.type||'Quotation',qStatus:x.status||'Draft',qTotal:x.total??'',qDeposit:x.deposit??30,qMidPercent:x.midPercent??40,qPaid:x.paid??0,qDue:x.due||'',qNotes:x.notes||'',qCustomerEmail:x.customerEmail||'',qCustomerPhone:x.customerPhone||'',qPropertyAddress:x.propertyAddress||'',qBookingRequestId:x.bookingRequestId||''}))byId(key).value=value;
   byId('qItemised').checked=x.pricingMode==='itemised'||(!quote);
   byId('qLabourDiscount').checked=x.labourDiscount===true;
@@ -157,7 +159,12 @@
  }
  global.editQuote=id=>{const quote=state.quotes.find(x=>x.id===id);if(quote)openQuote(quote);};
  byId('newQuote').onclick=()=>openQuote();
- global.makeQuote=enquiryId=>{const enquiry=state.enquiries.find(x=>x.id===enquiryId);openQuote({customer:enquiry?.name||'',job:enquiry?.service||'',customerEmail:enquiry?.email||'',customerPhone:enquiry?.phone||'',propertyAddress:enquiry?.address||'',notes:enquiry?.description||'',pricingMode:'itemised'});};
+ global.makeQuote=enquiryId=>{
+  const enquiry=state.enquiries.find(x=>x.id===enquiryId);
+  if(!enquiry)return;
+  const existing=state.quotes.find(x=>x.customerEnquiryId===enquiryId&&x.type==='Quotation'&&x.status!=='Cancelled');
+  openQuote(existing||{customerEnquiryId:enquiryId,customer:enquiry.name,job:enquiry.service==='Other'?'':enquiry.service,customerEmail:enquiry.email,customerPhone:enquiry.phone,propertyAddress:enquiry.address,notes:enquiry.description,pricingMode:'itemised'});
+ };
  function linkedQuote(requestId){return state.quotes.find(x=>x.bookingRequestId===requestId);}
  function createBookingQuote(requestId){
   if(!currentUser){alert('Sign in to prepare a quotation.');return;}
@@ -194,7 +201,7 @@
   if(linkedRequest&&!verificationState(linkedRequest).canQuote){byId('quoteBuilderStatus').textContent='Email confirmation is required before this enquiry is ready for quotation.';return;}
   const duplicate=requestId&&state.quotes.find(x=>x.bookingRequestId===requestId&&x.id!==quoteId);
   if(duplicate){openQuote(duplicate);byId('quoteBuilderStatus').textContent='An existing quotation is already linked to this enquiry. It has been opened instead.';return;}
-  const item={...old,id:quoteId,customer:byId('qCustomer').value.trim(),customerEmail:byId('qCustomerEmail').value.trim(),customerPhone:byId('qCustomerPhone').value.trim(),propertyAddress:byId('qPropertyAddress').value.trim(),bookingRequestId:requestId||null,job:byId('qJob').value,type:byId('qType').value,status:byId('qStatus').value,total,deposit,midPercent:mid,paid,due:byId('qDue').value,notes:byId('qNotes').value,pricingMode:itemised?'itemised':'total',lineItems:itemised?pricing.items:(old?.lineItems||[]),labourDiscount:itemised&&byId('qLabourDiscount').checked,pricingSummary:pricing?{labour:pricing.labour,materials:pricing.materials,other:pricing.other,discount:pricing.discount,total:pricing.total}:null};
+  const item={...old,id:quoteId,customer:byId('qCustomer').value.trim(),customerEmail:byId('qCustomerEmail').value.trim(),customerPhone:byId('qCustomerPhone').value.trim(),propertyAddress:byId('qPropertyAddress').value.trim(),bookingRequestId:requestId||null,customerEnquiryId:activeCustomerEnquiryId,job:byId('qJob').value,type:byId('qType').value,status:byId('qStatus').value,total,deposit,midPercent:mid,paid,due:byId('qDue').value,notes:byId('qNotes').value,pricingMode:itemised?'itemised':'total',lineItems:itemised?pricing.items:(old?.lineItems||[]),labourDiscount:itemised&&byId('qLabourDiscount').checked,pricingSummary:pricing?{labour:pricing.labour,materials:pricing.materials,other:pricing.other,discount:pricing.discount,total:pricing.total}:null};
   const index=state.quotes.findIndex(x=>x.id===quoteId);if(index>=0)state.quotes[index]=item;else state.quotes.push(item);persist('quotes');form.classList.add('hidden');
  };
  const bookingHost=byId('bookingTable');
