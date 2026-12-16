@@ -134,15 +134,16 @@ footer{padding:18px 22px;color:var(--muted);font-size:11px;text-align:center}hr{
 </section>
 <div class="grid">
 <div class="card"><div class="metriclabel">Open enquiries</div><div class="metric" id="mEnquiries">0</div></div>
-<div class="card"><div class="metriclabel">Quotes issued</div><div class="metric" id="mQuotes">0</div></div>
+<div class="card"><div class="metriclabel">Quotations issued</div><div class="metric" id="mQuotes">0</div></div>
 <div class="card"><div class="metriclabel">Outstanding invoices</div><div class="metric" id="mOutstanding">£0</div></div>
-<div class="card"><div class="metriclabel">Recorded job profit*</div><div class="metric" id="mProfit">£0</div></div>
+<div class="card"><div class="metriclabel">Invoiced less expenses*</div><div class="metric" id="mProfit">£0</div></div>
 </div>
 <div class="twocol">
 <div class="card"><div class="sectionhead"><h2>Upcoming jobs</h2><button class="btn secondary small" data-goto="calendar">Open calendar</button></div><div id="dashJobs"></div></div>
 <div class="card"><div class="sectionhead"><h2>Recent enquiries</h2><button class="btn secondary small" data-goto="enquiries">View all</button></div><div id="dashEnquiries"></div></div>
 </div>
-<p class="muted" style="margin-top:12px">*Profit is a simple estimate: quote value minus recorded expenses. It is not an accounting or tax calculation.</p>
+<div class="card" style="margin-top:14px;overflow-wrap:anywhere"><div class="sectionhead"><h2>Invoice checks</h2><button class="btn secondary small" data-goto="quotes">Open invoices</button></div><p id="invoiceSummaryLine"></p><details><summary style="cursor:pointer">Overdue balances and payment checks</summary><p class="muted">Balances use the amount paid field. If an invoice is marked paid but still has a balance, check the payment before contacting the customer.</p><div id="attentionList"></div></details></div>
+<p class="muted" style="margin-top:12px">*Issued invoice totals less all recorded expenses. Excludes quotations, drafts and cancellations. This includes unpaid work and is not a cash balance or a tax calculation.</p>
 </section>
 <section id="enquiries" class="page hidden">
 <div class="sectionhead"><div><h2>Customer enquiries</h2><div class="muted">Record customer details, requested work and photos.</div></div><button class="btn" id="newEnquiry">+ New enquiry</button></div>
@@ -201,7 +202,7 @@ footer{padding:18px 22px;color:var(--muted);font-size:11px;text-align:center}hr{
 </form><div class="card"><div id="calendarTable"></div></div>
 </section>
 <section id="expenses" class="page hidden">
-<div class="sectionhead"><div><h2>Expenses & profit</h2><div class="muted">Track costs against a job and estimate margins.</div></div><button class="btn" id="newExpense">+ Add expense</button></div>
+<div class="sectionhead"><div><h2>Expenses & profit</h2><div class="muted">Issued invoices less all recorded costs, including costs for work not yet invoiced. Unpaid invoices are included.</div></div><button class="btn" id="newExpense">+ Add expense</button></div>
 <form id="expenseForm" class="card formbox hidden">
 <div class="fieldgrid">
 <div class="field"><label>Description *</label><input id="xDescription" required></div>
@@ -211,7 +212,7 @@ footer{padding:18px 22px;color:var(--muted);font-size:11px;text-align:center}hr{
 <div class="field full"><label>Related job / customer</label><input id="xJob"></div>
 </div><div class="actions" style="margin-top:12px"><button class="btn">Save expense</button><button class="btn secondary" type="button" id="cancelExpense">Cancel</button></div>
 </form>
-<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="metriclabel">Document value</div><div class="metric" id="xRevenue">£0</div></div><div class="card"><div class="metriclabel">Recorded expenses</div><div class="metric" id="xCosts">£0</div></div><div class="card"><div class="metriclabel">Estimated difference</div><div class="metric" id="xProfit">£0</div></div></div>
+<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="card"><div class="metriclabel">Issued invoices</div><div class="metric" id="xRevenue">£0</div></div><div class="card"><div class="metriclabel">Recorded expenses</div><div class="metric" id="xCosts">£0</div></div><div class="card"><div class="metriclabel">Invoiced less expenses</div><div class="metric" id="xProfit">£0</div></div></div>
 <div class="card"><div id="expenseTable"></div></div>
 </section>
 <section id="gallery" class="page hidden">
@@ -258,11 +259,41 @@ async function saveCloudNow(){if(!supabaseClient||!currentUser||!cloudReady)retu
 
 function table(headers,rows,empty='Nothing here yet.'){if(!rows.length)return `<div class="empty">${empty}</div>`;return `<div class="tablewrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`}
 function statusPill(s){let cls=['Paid','Approved','Won'].includes(s)?'green':['New','Sent','Site visit booked','Part paid'].includes(s)?'amber':'';return `<span class="pill ${cls}">${esc(s)}</span>`}
+function invoiceSummary(records,expenses,today){
+ const pennies=value=>Math.round((Number(value)||0)*100);
+ let quoted=0,billed=0,costs=0,received=0,outstanding=0,overdue=0,issues=0;
+ const due=[];
+ for(const row of records){
+  if(!['Sent','Approved','Part paid','Paid'].includes(row.status))continue;
+  if(row.type==='Quotation'){quoted++;continue;}
+  if(row.type!=='Invoice')continue;
+  const total=pennies(row.total),paid=pennies(row.paid),balance=Math.max(0,total-paid);
+  billed+=total;received+=paid;outstanding+=balance;
+  const late=!!row.due&&row.due<today&&balance>0;
+  if(late)overdue+=balance;
+  const mismatch=(row.status==='Paid'&&balance>0)||paid>total||(row.status==='Part paid'&&(paid===0||paid===total));
+  if(mismatch)issues++;
+  if(late||mismatch)due.push({customer:row.customer,job:row.job,due:row.due,balance:balance/100,late,mismatch});
+ }
+ for(const row of expenses)costs+=pennies(row.amount);
+ return {quoted,billed:billed/100,costs:costs/100,received:received/100,outstanding:outstanding/100,overdue:overdue/100,issues,net:(billed-costs)/100,due:due.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'))};
+}
+function atdToday(){
+ const now=new Date();
+ return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).filter(p=>p.type!=='literal').reduce((d,p)=>({...d,[p.type]:p.value}),{});
+}
+function dashboardFigures(){
+ const d=atdToday();
+ return invoiceSummary(state.quotes,state.expenses,[d.year,d.month,d.day].join('-'));
+}
 function renderDashboard(){
 $('mEnquiries').textContent=state.enquiries.filter(x=>!['Won','Lost'].includes(x.status)).length;
-$('mQuotes').textContent=state.quotes.filter(x=>x.status!=='Cancelled').length;
-$('mOutstanding').textContent=money(state.quotes.reduce((a,x)=>a+Math.max(0,(+x.total||0)-(+x.paid||0)),0));
-$('mProfit').textContent=money(state.quotes.reduce((a,x)=>a+(+x.total||0),0)-state.expenses.reduce((a,x)=>a+(+x.amount||0),0));
+const figures=dashboardFigures();
+$('mQuotes').textContent=figures.quoted;
+$('mOutstanding').textContent=money(figures.outstanding);
+$('mProfit').textContent=money(figures.net);
+$('invoiceSummaryLine').textContent='Payments recorded on invoices '+money(figures.received)+' · Overdue '+money(figures.overdue)+' · Payment checks '+figures.issues;
+$('attentionList').innerHTML=figures.due.map(r=>'<p><strong>'+esc(r.customer||'Customer')+'</strong> · '+esc(r.job||'Invoice')+' · '+esc(r.due||'No due date')+' · '+money(r.balance)+' outstanding'+(r.late?' · Overdue':'')+(r.mismatch?' · Check status and amount paid':'')+'</p>').join('')||'<p class="muted">No overdue balances or payment discrepancies found.</p>';
 let jobs=state.calendar.filter(x=>x.date).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5);
 $('dashJobs').innerHTML=jobs.length?jobs.map(x=>`<div style="padding:10px 0;border-bottom:1px solid var(--line)"><strong>${esc(x.title)}</strong><div class="muted">${esc(x.date)} · ${esc(x.customer||x.type||'')}</div></div>`).join(''):'<div class="empty">No jobs scheduled yet.</div>';
 let es=state.enquiries.slice(-5).reverse();
@@ -283,8 +314,8 @@ return `<tr>${cells.map((content,i)=>`<td data-label="${headers[i]}"><div class=
 }
 function renderCalendar(){$('calendarTable').innerHTML=table(['Date','Event','Customer','Type','Notes','Actions'],state.calendar.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<tr><td>${esc(x.date)}</td><td><strong>${esc(x.title)}</strong></td><td>${esc(x.customer||'—')}</td><td>${esc(x.type)}</td><td>${esc(x.notes||'')}</td><td><button class="btn danger small" onclick="deleteItem('calendar','${x.id}')">Delete</button></td></tr>`))}
 function renderExpenses(){
-let revenue=state.quotes.reduce((a,x)=>a+(+x.total||0),0),costs=state.expenses.reduce((a,x)=>a+(+x.amount||0),0);
-$('xRevenue').textContent=money(revenue);$('xCosts').textContent=money(costs);$('xProfit').textContent=money(revenue-costs);
+const {billed:revenue,costs,net}=dashboardFigures();
+$('xRevenue').textContent=money(revenue);$('xCosts').textContent=money(costs);$('xProfit').textContent=money(net);
 $('expenseTable').innerHTML=table(['Date','Description','Category','Job','Amount','Actions'],state.expenses.slice().reverse().map(x=>`<tr><td>${esc(x.date||'—')}</td><td>${esc(x.description)}</td><td>${esc(x.category)}</td><td>${esc(x.job||'—')}</td><td>${money(x.amount)}</td><td><button class="btn danger small" onclick="deleteItem('expenses','${x.id}')">Delete</button></td></tr>`));
 }
 function renderGallery(){$('galleryGrid').innerHTML=state.gallery.length?state.gallery.slice().reverse().map(x=>`<div class="galleryitem">${x.before?`<div class="muted">Before</div><img src="${x.before}" alt="Before project">`:''}${x.after?`<div class="muted">After</div><img src="${x.after}" alt="After project">`:''}<h3>${esc(x.title)}</h3><div class="muted">${esc(x.service||'')}</div><p>${x.approved?'<span class="pill green">Approved flag</span>':'<span class="pill amber">Private / not approved</span>'}</p><button class="btn danger small" onclick="deleteItem('gallery','${x.id}')">Delete</button></div>`).join(''):'<div class="empty card" style="grid-column:1/-1">No projects yet. Add sample photos to preview your portfolio.</div>'}
@@ -372,7 +403,7 @@ $('newGallery').onclick=()=>{$('galleryForm').classList.remove('hidden');$('gall
 $('cancelGallery').onclick=()=>$('galleryForm').classList.add('hidden');
 $('galleryForm').onsubmit=async e=>{e.preventDefault();let b=$('gBefore').files[0],a=$('gAfter').files[0];state.gallery.push({id:id(),title:$('gTitle').value,service:$('gService').value,before:b?await compressImage(b):'',after:a?await compressImage(a):'',approved:$('gApproved').checked});try{persist('gallery');$('galleryForm').classList.add('hidden');e.target.reset()}catch(err){alert('Could not save images. Try smaller photos or fewer images; browser storage is limited.')}};
 window.deleteItem=(kind,idv)=>{if(confirm('Delete this item from this browser?')){state[kind]=state[kind].filter(x=>x.id!==idv);persist(kind)}};
-function exportData(){let blob=new Blob([JSON.stringify({app:'ATD Business Hub',version:1,exportedAt:new Date().toISOString(),...state},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='atd-business-hub-backup.json';a.click();URL.revokeObjectURL(url)}
+function exportData(){let blob=new Blob([JSON.stringify({app:'ATD Business Hub',version:1,exportedAt:new Date().toISOString(),...state},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='atd-business-hub-'+new Date().toISOString().replaceAll(':','-')+'.json';a.click();URL.revokeObjectURL(url)}
 $('exportBtn').onclick=$('exportBtn2').onclick=exportData;
 $('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let d=JSON.parse(await f.text());for(let k of Object.keys(keys))if(Array.isArray(d[k]))state[k]=d[k];for(let k of Object.keys(keys))write(k,state[k]);renderAll();if(cloudReady)scheduleCloudSave();alert('Backup imported.')}catch{alert('That file could not be read as an ATD Business Hub backup.')}e.target.value=''};
 $('clearData').onclick=()=>{if(confirm('This permanently clears all ATD Business Hub data stored in this browser. Export a backup first if needed.')){for(let k of Object.keys(keys)){state[k]=[];localStorage.removeItem(keys[k])}renderAll();if(cloudReady)scheduleCloudSave()}};
