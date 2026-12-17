@@ -37,4 +37,95 @@
  $('exportCloudRecords').addEventListener('click',async()=>{const status=$('cloudBackupStatus');status.textContent='Reading cloud records…';try{const result=await call({action:'owner_export'});const blob=new Blob([JSON.stringify(result,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ATD-private-business-records-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status.textContent='Snapshot downloaded. Keep it private with your source and photo backups. This is not a complete Supabase project restore backup.';}catch(error){status.textContent=error.message;}});
  window.addEventListener('atd:session-changed',()=>{render();if(currentUser)refresh();});
  render();if(currentUser)refresh();
+ // Local history of the existing read-only owner export. Independent of cloud sync.
+ const historyPanel=document.createElement('section');
+ historyPanel.className='card';
+ historyPanel.innerHTML='<h3>Automatic daily backups</h3><p>Up to 7 daily business-record snapshots in this browser, encrypted with a key kept here. Runs while signed in and open. Clearing site data removes these copies. Photo files and sign-in accounts are excluded.</p><p id="dailyStatus" role="status"></p><div id="dailyList"></div>';
+ $('settings').append(historyPanel);
+ const dailyStatus=$('dailyStatus'),dailyList=$('dailyList');
+ let active=false;
+ function openHistory(user){
+  return new Promise((resolve,reject)=>{
+   const req=indexedDB.open('atd-hub-history-'+user,1);
+   req.onupgradeneeded=()=>req.result.createObjectStore('days');
+   req.onsuccess=()=>resolve(req.result);
+   req.onerror=()=>reject(req.error);
+  });
+ }
+ function historyOp(db,mode,operation){
+  return new Promise((resolve,reject)=>{
+   const tx=db.transaction('days',mode);
+   tx.onabort=()=>reject(tx.error);
+   const request=operation(tx.objectStore('days'));
+   tx.oncomplete=()=>resolve(request.result);
+  });
+ }
+ async function readDay(db,day){
+  const row=await historyOp(db,'readonly',store=>store.get(day));
+  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:row.iv},row.key,row.bytes);
+  const text=new TextDecoder().decode(bytes);
+  if(JSON.parse(text).ok!==true)throw Error('Invalid snapshot');
+  return text;
+ }
+ async function downloadDay(user,day){
+  let db;
+  try{
+   if(currentUser?.id!==user)return;
+   db=await openHistory(user);
+   const text=await readDay(db,day);
+   if(currentUser?.id!==user)return;
+   const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+   a.download='ATD-private-business-records-'+day+'.json';
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }catch{dailyStatus.textContent='Cannot read this copy. Try another date or download live records.';}
+  finally{db?.close();}
+ }
+ async function dailyBackup(){
+  const user=currentUser?.id;
+  if(!user){dailyList.replaceChildren();dailyStatus.textContent='';return;}
+  if(active)return;
+  active=true;
+  let db;
+  try{
+   db=await openHistory(user);
+   const day=today();
+   const dates=()=>historyOp(db,'readonly',store=>store.getAllKeys());
+   let days=await dates();
+   const display=()=>{
+    if(currentUser?.id!==user)return;
+    dailyList.replaceChildren();
+    for(const date of [...days].reverse()){
+     const button=document.createElement('button');
+     button.type='button';button.className='btn secondary small';
+     button.textContent='Download private JSON · '+date;
+     button.onclick=()=>downloadDay(user,date);
+     dailyList.append(button);
+    }
+   };
+   display();
+   if(!days.includes(day)){
+    if(currentUser?.id!==user)return;
+    dailyStatus.textContent='Saving today’s snapshot…';
+    const result=await call({action:'owner_export'});
+    if(currentUser?.id!==user)return;
+    if(result.ok!==true||Object.keys(result).length<2)throw Error('Empty export');
+    const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const bytes=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(result)));
+    if(currentUser?.id!==user)return;
+    await historyOp(db,'readwrite',store=>store.put({key,iv,bytes},day));
+   }
+   await readDay(db,day);
+   days=await dates();
+   for(const old of days.slice(0,-7))await historyOp(db,'readwrite',store=>store.delete(old));
+   days=days.slice(-7);display();
+   if(currentUser?.id===user)dailyStatus.textContent='Verified backup · '+day;
+  }catch{
+   if(currentUser?.id===user)dailyStatus.textContent='Automatic backup unavailable. Download live records above. The Hub will retry.';
+  }finally{db?.close();active=false;}
+ }
+ window.addEventListener('atd:session-changed',dailyBackup);
+ setInterval(dailyBackup,3600000);
+ dailyBackup();
 })();
