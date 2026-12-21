@@ -171,17 +171,24 @@ footer{padding:18px 22px;color:var(--muted);font-size:11px;text-align:center}hr{
 </section>
 <section id="quotes" class="page hidden">
 <div class="sectionhead"><div><h2>Quotes & invoices</h2><div class="muted">Create estimates, calculate deposits and track balances.</div></div><button class="btn" id="newQuote">+ New quote</button></div>
+<details class="card" id="priceDesk"><summary style="cursor:pointer"><strong>Fixed price calculator</strong> · private working figures</summary>
+<p>Enter totals for the whole job. Include your own labour. These inputs clear on reload and stay off client documents.</p><div class="fieldgrid"><label class="field">Labour for whole job (£)<input type="number" id="pc0" min="0" step="0.01" placeholder="0"></label><label class="field">Materials (£)<input type="number" id="pc1" min="0" step="0.01" placeholder="0"></label><label class="field">Travel and waste (£)<input type="number" id="pc2" min="0" step="0.01" placeholder="0"></label><label class="field">Overheads (£)<input type="number" id="pc3" min="0" step="0.01" placeholder="0"></label><label class="field">Contingency (£)<input type="number" id="pc4" min="0" step="0.01" placeholder="0"></label><label class="field">Target margin (%)<input type="number" id="pc5" min="0" step="0.01" max="99" placeholder="0"></label></div>
+<p class="notice" id="priceResult" aria-live="polite"></p>
+<div class="actions"><button type="button" class="btn" id="priceUse" disabled>Use fixed price in draft</button><button type="button" class="btn secondary" id="priceClear">Clear costs</button></div>
+<p class="muted">Only applies to a new draft quotation with an empty total. Check scope and payment stages before saving.</p></details>
+<details class="card"><summary style="cursor:pointer"><strong>Follow-ups and job results</strong></summary><div id="jobResults"></div></details>
 <form id="quoteForm" class="card formbox hidden">
 <h2>Create quote / invoice</h2><input type="hidden" id="quoteId">
 <div class="fieldgrid">
 <div class="field"><label>Customer *</label><input id="qCustomer" required></div>
 <div class="field"><label>Job / reference</label><input id="qJob" placeholder="e.g. Interior painting"></div>
 <div class="field"><label>Document type</label><select id="qType"><option>Quotation</option><option>Invoice</option></select></div>
-<div class="field"><label>Status</label><select id="qStatus"><option>Draft</option><option>Sent</option><option>Approved</option><option>Part paid</option><option>Paid</option><option>Cancelled</option></select></div>
+<div class="field"><label>Status</label><select id="qStatus"><option>Draft</option><option>Sent</option><option>Approved</option><option>Declined</option><option>Part paid</option><option>Paid</option><option>Cancelled</option></select></div>
 <div class="field"><label>Total amount (£) *</label><input id="qTotal" type="number" min="0" step="0.01" required></div>
 <div class="field"><label>Deposit percentage (%)</label><input id="qDeposit" type="number" min="0" max="100" step="1" value="30"></div>
 <div class="field"><label>During-work payment (%)</label><input id="qMidPercent" type="number" min="0" max="100" step="1" value="40"></div>
 <div class="field"><label>Amount paid so far (£)</label><input id="qPaid" type="number" min="0" step="0.01" value="0"></div>
+<div class="field"><label for="qSentDate">Quotation sent on</label><input id="qSentDate" type="date"><small>For reminders on days 3 and 7. No messages are sent.</small></div>
 <div class="field"><label>Due date</label><input id="qDue" type="date"></div>
 <div class="field full"><label>Scope / notes</label><textarea id="qNotes" placeholder="Work included, exclusions, payment stages..."></textarea></div>
 </div><div id="quoteCalc" class="notice" style="margin-top:12px"></div>
@@ -242,7 +249,7 @@ function mergeRemote(remote){const local=state;state={enquiries:Array.isArray(re
 function showConnectStatus(msg){$('connectStatus').textContent=msg}
 function showAuthStatus(msg){$('authStatus').textContent=msg}
 function showSyncStatus(msg){const el=$('syncStatus');if(el)el.textContent=msg}
-function setSignedInUI(signedIn){$('authGate').classList.toggle('hidden',signedIn);$('appShell').classList.toggle('hidden',!signedIn);$('cloudBadge').textContent=signedIn?'CLOUD CONNECTED':'NOT CONNECTED';$('cloudBadge').style.background=signedIn?'#b8f1ce':'#f5c451';$('cloudBadge').style.color=signedIn?'#104b2c':'#382800';$('notice').innerHTML=signedIn?'<strong>Cloud sync enabled:</strong> Business records sync for this signed-in account. Photos attached to saved website enquiries are available through View attached photos. Photos added manually in this dashboard remain local to each device.':'<strong>Cloud sync status:</strong> Sign in to sync business records.';window.dispatchEvent(new CustomEvent('atd:session-changed'));}
+function setSignedInUI(signedIn){if(!signedIn){$('priceClear').click();$('jobResults').replaceChildren();}$('authGate').classList.toggle('hidden',signedIn);$('appShell').classList.toggle('hidden',!signedIn);$('cloudBadge').textContent=signedIn?'CLOUD CONNECTED':'NOT CONNECTED';$('cloudBadge').style.background=signedIn?'#b8f1ce':'#f5c451';$('cloudBadge').style.color=signedIn?'#104b2c':'#382800';$('notice').innerHTML=signedIn?'<strong>Cloud sync enabled:</strong> Business records sync for this signed-in account. Photos attached to saved website enquiries are available through View attached photos. Photos added manually in this dashboard remain local to each device.':'<strong>Cloud sync status:</strong> Sign in to sync business records.';window.dispatchEvent(new CustomEvent('atd:session-changed'));}
 const ATD_PROJECT_URL='https://ujopvetvzfxgcxrphonx.supabase.co';
 const ATD_PUBLIC_KEY='sb_publishable_bfmHVxxrF4psQVJ-aahaaQ_DsEutly9';
 function configValues(){
@@ -304,11 +311,45 @@ let q=($('enquirySearch').value||'').toLowerCase();
 let list=state.enquiries.filter(x=>[x.name,x.address,x.service,x.phone].join(' ').toLowerCase().includes(q)).slice().reverse();
 $('enquiryTable').innerHTML=table(['Customer / address','Service','Date','Status','Actions'],list.map(x=>`<tr><td><strong>${esc(x.name)}</strong><div class="muted">${esc(x.address)}</div><div class="muted">${esc(x.phone||'')} ${esc(x.email||'')}</div></td><td>${esc(x.service)}</td><td>${esc(x.date||'—')}</td><td>${statusPill(x.status)}</td><td><div class="actions"><button class="btn secondary small" onclick="editEnquiry('${x.id}')">Edit</button><button class="btn secondary small" onclick="makeQuote('${x.id}')">Quote</button><button class="btn danger small" onclick="deleteItem('enquiries','${x.id}')">Delete</button></div></td></tr>`));
 }
+function jobReport(records,expenses,day){
+ const rows=new Map(),alerts=[];
+ const key=x=>String(x.job||'').trim().toLowerCase();
+ function row(x){let k=key(x);if(!rows.has(k))rows.set(k,{label:x.job,rev:0,cost:0,clients:new Set()});return rows.get(k)}
+ for(const q of records){
+  const name=String(q.customer||'')+' · '+(q.job||'No reference');
+  if(q.type==='Quotation'&&q.status==='Sent'){
+    const age=(Date.parse(day)-Date.parse(q.sentOn))/86400000;
+    if(!Number.isFinite(age))alerts.push(name+' — add the sent date');
+    else if(age>=3)alerts.push(name+' — '+(age>=7?'7':'3')+' day follow-up due');
+  }
+  if(q.type!=='Invoice'||!['Sent','Approved','Part paid','Paid'].includes(q.status))continue;
+  const balance=Math.round(100*q.total)-Math.round(100*q.paid);
+  if(balance>0&&q.due&&q.due<day)alerts.push(name+' — overdue '+money(balance/100));
+  if(!key(q)){alerts.push(name+' — invoice missing job reference');continue}
+  let r=row(q);r.rev+=Math.round(100*q.total);r.clients.add(String(q.customer).trim().toLowerCase());
+ }
+ let missing=0;
+ for(const x of expenses){if(key(x))row(x).cost+=Math.round(100*x.amount);else missing+=Math.round(100*x.amount)}
+ if(missing)alerts.push('Expenses without a job reference: '+money(missing/100));
+ return [...alerts,...Array.from(rows.values(),r=>r.clients.size>1?r.label+' — shared reference, separate customers before comparing':r.label+' · Invoiced '+money(r.rev/100)+' · Costs '+money(r.cost/100)+' · Difference '+money((r.rev-r.cost)/100)+(r.rev?' ('+((r.rev-r.cost)*100/r.rev).toFixed(1)+'%)':''))];
+}
+function refreshResults(){
+ const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(new Date());
+ const lines=jobReport(state.quotes,state.expenses,day);
+ $('jobResults').innerHTML='<p class="muted">Use the same unique job reference for each invoice and related expense. Differences exclude unrecorded labour, overheads and tax. Check the conversation before following up.</p>'+lines.map(x=>'<p>'+esc(x)+'</p>').join('');
+}
+function priceJob(values){
+ if(values.some(v=>!Number.isFinite(v)||v<0)||values[5]>99)return null;
+ const cost=values.slice(0,5).reduce((a,b)=>a+Math.round(b*100),0);
+ const sell=Math.ceil(cost*10000/(10000-Math.round(values[5]*100)));
+ return cost&&Number.isSafeInteger(sell)?{cost:cost/100,sell:sell/100,gain:(sell-cost)/100}:null;
+}
 function renderQuotes(){
+ refreshResults();
 const headers=['Document','Customer / job','Total','Deposit','During work','Completion','Paid','Balance','Status','Actions'];
 $('quoteTable').innerHTML=table(headers,state.quotes.slice().reverse().map(x=>{
 let total=+x.total||0,dep=Number.isFinite(+x.deposit)?+x.deposit:30,mid=Number.isFinite(+x.midPercent)?+x.midPercent:40,completion=100-dep-mid;
-const cells=[`<strong>${esc(x.type)}</strong><div class="muted">${esc(x.due||'No due date')}</div>`,`${esc(x.customer)}<div class="muted">${esc(x.job||'')}</div>`,money(total),`${money(total*dep/100)}<div class="muted">${dep}%</div>`,`${money(total*mid/100)}<div class="muted">${mid}%</div>`,`${money(total*completion/100)}<div class="muted">${completion}%</div>`,money(x.paid),`<strong>${money(Math.max(0,total-(+x.paid||0)))}</strong>`,statusPill(x.status),`<div class="actions"><button class="btn secondary small" onclick="printQuote('${x.id}')">Print</button><button class="btn secondary small" onclick="editQuote('${x.id}')">Edit</button><button class="btn danger small" onclick="deleteItem('quotes','${x.id}')">Delete</button></div>`];
+const cells=[`<strong>${esc(x.type)}</strong><div class="muted">${esc(x.due||'No due date')}</div>`,`${esc(x.customer)}<div class="muted">${esc(x.job||'')}</div>`,money(total),`${money(total*dep/100)}<div class="muted">${dep}%</div>`,`${money(total*mid/100)}<div class="muted">${mid}%</div>`,`${money(total*completion/100)}<div class="muted">${completion}%</div>`,money(x.paid),`<strong>${money(Math.max(0,total-(+x.paid||0)))}</strong>`,statusPill(x.status),`<div class="actions"><button class="btn secondary small" onclick="printQuote('${x.id}')">Print / Save PDF</button><button class="btn secondary small" onclick="editQuote('${x.id}')">Edit</button><button class="btn danger small" onclick="deleteItem('quotes','${x.id}')">Delete</button></div>`];
 return `<tr>${cells.map((content,i)=>`<td data-label="${headers[i]}"><div class="quote-cell">${content}</div></td>`).join('')}</tr>`;
 }));
 }
@@ -390,9 +431,9 @@ let warning=dep+mid>100?'<br><strong style="color:#a32d25">Warning: deposit + du
 $('quoteCalc').innerHTML=`<strong>Payment stages</strong><br>Deposit (${dep}%): <strong>${money(total*dep/100)}</strong><br>During work (${mid}%): <strong>${money(total*mid/100)}</strong><br>On completion (${completion}%): <strong>${money(total*completion/100)}</strong><br>Balance after recorded payments: <strong>${money(Math.max(0,total-paid))}</strong>${warning}`;
 }
 ['qTotal','qDeposit','qMidPercent','qPaid'].forEach(idv=>$(idv).addEventListener('input',updateQuoteCalc));
-$('quoteForm').onsubmit=e=>{e.preventDefault();let item={id:$('quoteId').value||id(),customer:$('qCustomer').value.trim(),job:$('qJob').value,type:$('qType').value,status:$('qStatus').value,total:+$('qTotal').value,deposit:+$('qDeposit').value||0,midPercent:+$('qMidPercent').value||0,paid:+$('qPaid').value||0,due:$('qDue').value,notes:$('qNotes').value};let i=state.quotes.findIndex(x=>x.id===item.id);if(i>=0)state.quotes[i]=item;else state.quotes.push(item);persist('quotes');$('quoteForm').classList.add('hidden');e.target.reset();$('qDeposit').value=30;$('qMidPercent').value=40;$('qPaid').value=0};
-window.editQuote=idv=>{let x=state.quotes.find(x=>x.id===idv);if(!x)return;showPage('quotes');$('quoteForm').classList.remove('hidden');for(let [key,val] of Object.entries({quoteId:x.id,qCustomer:x.customer,qJob:x.job,qType:x.type,qStatus:x.status,qTotal:x.total,qDeposit:x.deposit??30,qMidPercent:x.midPercent??40,qPaid:x.paid,qDue:x.due,qNotes:x.notes}))$(key).value=val??'';updateQuoteCalc()};
-window.printQuote=idv=>{let x=state.quotes.find(x=>x.id===idv);if(!x)return;let w=window.open('','_blank');if(!w){alert('Please allow pop-ups to print this document.');return}w.document.write(`<html><head><title>${esc(x.type)} - AT DERMYSHI LTD</title><style>body{font:14px Arial;margin:45px;color:#222}h1{color:#172b4d}table{width:100%;border-collapse:collapse;margin-top:25px}td{padding:10px;border-bottom:1px solid #ddd}.total{font-size:22px;font-weight:bold}</style></head><body><h1>AT DERMYSHI LTD</h1><p>Painting, decorating & refurbishment<br>Mobile: 07557954457<br>Email: tdermyshi88@gmail.com<br>94 Lausanne Road, London N8 0HP<br>Company Number: 16124001</p><hr><h2>${esc(x.type)}</h2><p><b>Customer:</b> ${esc(x.customer)}<br><b>Job:</b> ${esc(x.job||'—')}<br><b>Reference:</b> ${esc(x.id)}<br><b>Due date:</b> ${esc(x.due||'—')}</p><p>${esc(x.notes||'')}</p><table><tr><td>Job total</td><td style="text-align:right">${money(x.total)}</td></tr><tr><td>Deposit (${esc(x.deposit??30)}%)</td><td style="text-align:right">${money(x.total*(x.deposit??30)/100)}</td></tr><tr><td>During work (${esc(x.midPercent??40)}%)</td><td style="text-align:right">${money(x.total*(x.midPercent??40)/100)}</td></tr><tr><td>On completion (${100-(x.deposit??30)-(x.midPercent??40)}%)</td><td style="text-align:right">${money(x.total*(100-(x.deposit??30)-(x.midPercent??40))/100)}</td></tr><tr><td>Amount paid</td><td style="text-align:right">${money(x.paid)}</td></tr><tr><td><b>Balance</b></td><td style="text-align:right" class="total">${money(Math.max(0,x.total-x.paid))}</td></tr></table><p style="margin-top:40px;color:#666">Prototype document. Review details before sending to a customer.</p><script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close()};
+$('quoteForm').onsubmit=e=>{e.preventDefault();let item={id:$('quoteId').value||id(),customer:$('qCustomer').value.trim(),job:$('qJob').value,type:$('qType').value,status:$('qStatus').value,total:+$('qTotal').value,deposit:+$('qDeposit').value||0,midPercent:+$('qMidPercent').value||0,paid:+$('qPaid').value||0,due:$('qDue').value,sentOn:$('qType').value==='Quotation'?$('qSentDate').value:'',notes:$('qNotes').value};let i=state.quotes.findIndex(x=>x.id===item.id);if(i>=0)state.quotes[i]=item;else state.quotes.push(item);persist('quotes');$('quoteForm').classList.add('hidden');e.target.reset();$('qDeposit').value=30;$('qMidPercent').value=40;$('qPaid').value=0};
+window.editQuote=idv=>{let x=state.quotes.find(x=>x.id===idv);if(!x)return;showPage('quotes');$('quoteForm').classList.remove('hidden');for(let [key,val] of Object.entries({quoteId:x.id,qCustomer:x.customer,qJob:x.job,qType:x.type,qStatus:x.status,qTotal:x.total,qDeposit:x.deposit??30,qMidPercent:x.midPercent??40,qPaid:x.paid,qDue:x.due,qSentDate:x.sentOn,qNotes:x.notes}))$(key).value=val??'';updateQuoteCalc()};
+window.printQuote=idv=>{let x=state.quotes.find(x=>x.id===idv);if(!x)return;let w=window.open('','_blank');if(!w){alert('Please allow pop-ups to print this document.');return}w.document.write(`<html><head><title>${esc(x.type)} - AT DERMYSHI LTD</title><style>body{font:14px Arial;margin:45px;color:#222}h1{color:#172b4d}table{width:100%;border-collapse:collapse;margin-top:25px}td{padding:10px;border-bottom:1px solid #ddd}.total{font-size:22px;font-weight:bold}</style></head><body><h1>AT DERMYSHI LTD</h1><p>Painting, decorating & refurbishment<br>Mobile: 07557954457<br>Email: tdermyshi88@gmail.com<br>94 Lausanne Road, London N8 0HP<br>Company Number: 16124001</p><hr><h2>${esc(x.type)}</h2><p><b>Customer:</b> ${esc(x.customer)}<br><b>Job:</b> ${esc(x.job||'—')}<br><b>Reference:</b> ${esc(x.id)}<br><b>Due date:</b> ${esc(x.due||'—')}</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.notes||'')}</p><table><tr><td>Job total</td><td style="text-align:right">${money(x.total)}</td></tr><tr><td>Deposit (${esc(x.deposit??30)}%)</td><td style="text-align:right">${money(x.total*(x.deposit??30)/100)}</td></tr><tr><td>During work (${esc(x.midPercent??40)}%)</td><td style="text-align:right">${money(x.total*(x.midPercent??40)/100)}</td></tr><tr><td>On completion (${100-(x.deposit??30)-(x.midPercent??40)}%)</td><td style="text-align:right">${money(x.total*(100-(x.deposit??30)-(x.midPercent??40))/100)}</td></tr><tr><td>Amount paid</td><td style="text-align:right">${money(x.paid)}</td></tr><tr><td><b>Balance</b></td><td style="text-align:right" class="total">${money(Math.max(0,x.total-x.paid))}</td></tr></table><p style="margin-top:40px;color:#666">${x.status==='Draft'?'DRAFT · For review only':'AT DERMYSHI LTD · Registered in England and Wales · 16124001'}</p><script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close()};
 $('newCalendarItem').onclick=()=>{$('calendarForm').classList.remove('hidden');$('calendarForm').reset()};
 $('cancelCalendar').onclick=()=>$('calendarForm').classList.add('hidden');
 $('calendarForm').onsubmit=e=>{e.preventDefault();state.calendar.push({id:id(),title:$('cTitle').value,date:$('cDate').value,customer:$('cCustomer').value,type:$('cType').value,notes:$('cNotes').value});persist('calendar');$('calendarForm').classList.add('hidden');e.target.reset()};
@@ -416,6 +457,22 @@ $('signUpBtn').onclick=async()=>{if(!initSupabase()){showAuthStatus('First enter
 $('signOutBtn').onclick=async()=>{if(supabaseClient)await supabaseClient.auth.signOut();currentUser=null;cloudReady=false;setSignedInUI(false);showAuthStatus('Signed out.')};
 $('syncNow').onclick=()=>saveCloudNow();
 const savedConfig=configValues();$('sbUrl').value=savedConfig.url;$('sbKey').value=savedConfig.key;if(!savedConfig.url){$('connectionSettings').open=true;showConnectStatus('This browser has settings for a different project. Enter the ATD connection details to continue.');}
+const priceInputs=Array.from({length:6},(_,i)=>$('pc'+i));
+function priceDisplay(){
+ const calc=priceInputs.every(e=>e.validity.valid)&&priceInputs[5].value!==''?priceJob(priceInputs.map(e=>Number(e.value))):null;
+ $('priceResult').textContent=calc?'Cost '+money(calc.cost)+' · Fixed price '+money(calc.sell)+' · Estimated profit '+money(calc.gain):'Enter costs and a target margin between 0 and 99%.';
+ $('priceUse').disabled=!calc;
+ return calc;
+}
+priceInputs.forEach(e=>e.addEventListener('input',priceDisplay));
+$('priceClear').onclick=()=>{priceInputs.forEach(e=>e.value='');priceDisplay()};
+$('priceUse').onclick=()=>{
+ const calc=priceDisplay();if(!calc)return;
+ if($('quoteForm').classList.contains('hidden'))$('newQuote').click();
+ if($('quoteId').value||$('qType').value!=='Quotation'||$('qStatus').value!=='Draft'||$('qTotal').value!==''){alert('Open a new draft with a blank total. Existing documents are protected.');return}
+ $('qTotal').value=calc.sell.toFixed(2);updateQuoteCalc();$('qCustomer').focus();
+};
+priceDisplay();
 renderAll();setSignedInUI(false);connectAndRestoreSession();
 </script>
 <script src="enquiry-schema.js?v=5"></script>
