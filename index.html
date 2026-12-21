@@ -188,6 +188,10 @@ footer{padding:18px 22px;color:var(--muted);font-size:11px;text-align:center}hr{
 <div class="field"><label>Deposit percentage (%)</label><input id="qDeposit" type="number" min="0" max="100" step="1" value="30"></div>
 <div class="field"><label>During-work payment (%)</label><input id="qMidPercent" type="number" min="0" max="100" step="1" value="40"></div>
 <div class="field"><label>Amount paid so far (£)</label><input id="qPaid" type="number" min="0" step="0.01" value="0"></div>
+<label class="field">Document date<input type="date" id="docDate"></label>
+<label class="field">Client address or site<textarea id="docAddress" rows="2"></textarea></label>
+<label class="field">Decision date (approved or declined)<input type="date" id="decisionDate"></label>
+<label class="field">Quotation reminders<select id="reminderStep"><option value="0">Automatic · days 3 and 7</option><option value="3">First follow-up done · remind on day 7</option><option value="7">Follow-ups closed</option></select></label>
 <div class="field"><label for="qSentDate">Quotation sent on</label><input id="qSentDate" type="date"><small>For reminders on days 3 and 7. No messages are sent.</small></div>
 <div class="field"><label>Due date</label><input id="qDue" type="date"></div>
 <div class="field full"><label>Scope / notes</label><textarea id="qNotes" placeholder="Work included, exclusions, payment stages..."></textarea></div>
@@ -317,10 +321,10 @@ function jobReport(records,expenses,day){
  function row(x){let k=key(x);if(!rows.has(k))rows.set(k,{label:x.job,rev:0,cost:0,clients:new Set()});return rows.get(k)}
  for(const q of records){
   const name=String(q.customer||'')+' · '+(q.job||'No reference');
-  if(q.type==='Quotation'&&q.status==='Sent'){
+  if(q.type==='Quotation'&&q.status==='Sent'&&Number(q.follow||0)<7){
     const age=(Date.parse(day)-Date.parse(q.sentOn))/86400000;
     if(!Number.isFinite(age))alerts.push(name+' — add the sent date');
-    else if(age>=3)alerts.push(name+' — '+(age>=7?'7':'3')+' day follow-up due');
+    else if(age>=7||(age>=3&&!Number(q.follow)))alerts.push(name+' — '+(age>=7?'7':'3')+' day follow-up due');
   }
   if(q.type!=='Invoice'||!['Sent','Approved','Part paid','Paid'].includes(q.status))continue;
   const balance=Math.round(100*q.total)-Math.round(100*q.paid);
@@ -336,8 +340,14 @@ function jobReport(records,expenses,day){
 function refreshResults(){
  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(new Date());
  const lines=jobReport(state.quotes,state.expenses,day);
+ const q=state.quotes.filter(x=>x.type==='Quotation');
+ const count=k=>q.filter(x=>x.status===k).length;
+ lines.unshift(count('Sent')+' awaiting a decision · '+count('Approved')+' approved · '+count('Declined')+' declined');
+ for(const x of q)if(['Approved','Declined'].includes(x.status))lines.push([x.customer,x.job,x.status,x.decision||'Date not recorded'].filter(Boolean).join(' · '));
  $('jobResults').innerHTML='<p class="muted">Use the same unique job reference for each invoice and related expense. Differences exclude unrecorded labour, overheads and tax. Check the conversation before following up.</p>'+lines.map(x=>'<p>'+esc(x)+'</p>').join('');
 }
+setInterval(()=>{if(currentUser&&!document.hidden)refreshResults()},60000);
+document.addEventListener('visibilitychange',()=>{if(currentUser&&!document.hidden)refreshResults()});
 function priceJob(values){
  if(values.some(v=>!Number.isFinite(v)||v<0)||values[5]>99)return null;
  const cost=values.slice(0,5).reduce((a,b)=>a+Math.round(b*100),0);
@@ -431,9 +441,32 @@ let warning=dep+mid>100?'<br><strong style="color:#a32d25">Warning: deposit + du
 $('quoteCalc').innerHTML=`<strong>Payment stages</strong><br>Deposit (${dep}%): <strong>${money(total*dep/100)}</strong><br>During work (${mid}%): <strong>${money(total*mid/100)}</strong><br>On completion (${completion}%): <strong>${money(total*completion/100)}</strong><br>Balance after recorded payments: <strong>${money(Math.max(0,total-paid))}</strong>${warning}`;
 }
 ['qTotal','qDeposit','qMidPercent','qPaid'].forEach(idv=>$(idv).addEventListener('input',updateQuoteCalc));
-$('quoteForm').onsubmit=e=>{e.preventDefault();let item={id:$('quoteId').value||id(),customer:$('qCustomer').value.trim(),job:$('qJob').value,type:$('qType').value,status:$('qStatus').value,total:+$('qTotal').value,deposit:+$('qDeposit').value||0,midPercent:+$('qMidPercent').value||0,paid:+$('qPaid').value||0,due:$('qDue').value,sentOn:$('qType').value==='Quotation'?$('qSentDate').value:'',notes:$('qNotes').value};let i=state.quotes.findIndex(x=>x.id===item.id);if(i>=0)state.quotes[i]=item;else state.quotes.push(item);persist('quotes');$('quoteForm').classList.add('hidden');e.target.reset();$('qDeposit').value=30;$('qMidPercent').value=40;$('qPaid').value=0};
-window.editQuote=idv=>{let x=state.quotes.find(x=>x.id===idv);if(!x)return;showPage('quotes');$('quoteForm').classList.remove('hidden');for(let [key,val] of Object.entries({quoteId:x.id,qCustomer:x.customer,qJob:x.job,qType:x.type,qStatus:x.status,qTotal:x.total,qDeposit:x.deposit??30,qMidPercent:x.midPercent??40,qPaid:x.paid,qDue:x.due,qSentDate:x.sentOn,qNotes:x.notes}))$(key).value=val??'';updateQuoteCalc()};
-window.printQuote=idv=>{let x=state.quotes.find(x=>x.id===idv);if(!x)return;let w=window.open('','_blank');if(!w){alert('Please allow pop-ups to print this document.');return}w.document.write(`<html><head><title>${esc(x.type)} - AT DERMYSHI LTD</title><style>body{font:14px Arial;margin:45px;color:#222}h1{color:#172b4d}table{width:100%;border-collapse:collapse;margin-top:25px}td{padding:10px;border-bottom:1px solid #ddd}.total{font-size:22px;font-weight:bold}</style></head><body><h1>AT DERMYSHI LTD</h1><p>Painting, decorating & refurbishment<br>Mobile: 07557954457<br>Email: tdermyshi88@gmail.com<br>94 Lausanne Road, London N8 0HP<br>Company Number: 16124001</p><hr><h2>${esc(x.type)}</h2><p><b>Customer:</b> ${esc(x.customer)}<br><b>Job:</b> ${esc(x.job||'—')}<br><b>Reference:</b> ${esc(x.id)}<br><b>Due date:</b> ${esc(x.due||'—')}</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.notes||'')}</p><table><tr><td>Job total</td><td style="text-align:right">${money(x.total)}</td></tr><tr><td>Deposit (${esc(x.deposit??30)}%)</td><td style="text-align:right">${money(x.total*(x.deposit??30)/100)}</td></tr><tr><td>During work (${esc(x.midPercent??40)}%)</td><td style="text-align:right">${money(x.total*(x.midPercent??40)/100)}</td></tr><tr><td>On completion (${100-(x.deposit??30)-(x.midPercent??40)}%)</td><td style="text-align:right">${money(x.total*(100-(x.deposit??30)-(x.midPercent??40))/100)}</td></tr><tr><td>Amount paid</td><td style="text-align:right">${money(x.paid)}</td></tr><tr><td><b>Balance</b></td><td style="text-align:right" class="total">${money(Math.max(0,x.total-x.paid))}</td></tr></table><p style="margin-top:40px;color:#666">${x.status==='Draft'?'DRAFT · For review only':'AT DERMYSHI LTD · Registered in England and Wales · 16124001'}</p><script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close()};
+$('quoteForm').onsubmit=e=>{e.preventDefault();
+if(+$('qDeposit').value + +$('qMidPercent').value > 100){alert('Payment stages cannot total more than 100%.');return}
+const quote=$('qType').value==='Quotation', status=$('qStatus').value;
+const localDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(new Date());
+if(!quote&&status==='Declined'){alert('Use Declined only for quotations.');return}
+if(quote&&status==='Sent'&&!$('qSentDate').value){alert('Enter the actual sent date for reminders.');$('qSentDate').focus();return}
+let item={issued:$('docDate').value||(!$('quoteId').value?localDay:''),address:$('docAddress').value.trim(),decision:quote&&['Approved','Declined'].includes(status)?$('decisionDate').value:'',follow:quote?+$('reminderStep').value:0,id:$('quoteId').value||id(),customer:$('qCustomer').value.trim(),job:$('qJob').value,type:$('qType').value,status:$('qStatus').value,total:+$('qTotal').value,deposit:+$('qDeposit').value||0,midPercent:+$('qMidPercent').value||0,paid:+$('qPaid').value||0,due:$('qDue').value,sentOn:$('qType').value==='Quotation'?$('qSentDate').value:'',notes:$('qNotes').value};let i=state.quotes.findIndex(x=>x.id===item.id);if(i>=0)state.quotes[i]=item;else state.quotes.push(item);persist('quotes');$('quoteForm').classList.add('hidden');e.target.reset();$('qDeposit').value=30;$('qMidPercent').value=40;$('qPaid').value=0};
+window.editQuote=idv=>{let x=state.quotes.find(x=>x.id===idv);if(!x)return;showPage('quotes');$('quoteForm').classList.remove('hidden');for(let [key,val] of Object.entries({quoteId:x.id,docDate:x.issued||'',docAddress:x.address||'',decisionDate:x.decision||'',reminderStep:x.follow||0,qCustomer:x.customer,qJob:x.job,qType:x.type,qStatus:x.status,qTotal:x.total,qDeposit:x.deposit??30,qMidPercent:x.midPercent??40,qPaid:x.paid,qDue:x.due,qSentDate:x.sentOn,qNotes:x.notes}))$(key).value=val??'';updateQuoteCalc()};
+window.printQuote=idv=>{
+ const x=state.quotes.find(v=>v.id===idv);if(!x)return;
+ const invoice=x.type==='Invoice', total=Math.round(Number(x.total)*100), paid=Math.round(Number(x.paid||0)*100);
+ const dep=Number(x.deposit??30),mid=Number(x.midPercent??40);
+ if(![total,paid,dep,mid].every(v=>Number.isFinite(v)&&v>=0)||dep+mid>100){alert('Review the figures before printing.');return}
+ const first=Math.round(total*dep/100),second=Math.min(total-first,Math.round(total*mid/100));
+ const w=window.open('','_blank');if(!w){alert('Allow pop-ups to print this document.');return}
+ const line=(label,value)=>'<tr><td>'+label+'</td><td>'+money(value/100)+'</td></tr>';
+ const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):'';
+ const stamp=['Draft','Cancelled','Declined'].includes(x.status)?x.status.toUpperCase():'';
+ w.document.write(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(x.type)} - AT DERMYSHI LTD - ${esc(x.id)}</title>
+ <style>@page{size:A4;margin:17mm}body{font:11pt/1.5 Arial;color:#193b35;max-width:760px;margin:auto;overflow-wrap:anywhere}header{border-top:7px solid #17483f;border-bottom:1px solid #a67a37;padding:14px 0}header b{font-size:17pt}h1{margin:12px 0 0;font-size:24pt}h2{font-size:12pt;margin:20px 0 5px;break-after:avoid}section,footer,tr{break-inside:avoid}.note{white-space:pre-wrap}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #c8d7d1;padding:8px 0}td+td{text-align:right}tr:last-child{font-weight:bold;font-size:14pt}footer{margin-top:28px;font-size:9pt;border-top:2px solid #17483f;padding-top:12px}strong{color:#854713}</style>
+ <header><b>AT DERMYSHI LTD</b><br>Painting, decorating and refurbishment · London<h1>${esc(x.type)} <strong>${esc(stamp)}</strong></h1>Reference ${esc(x.id)} · ${x.issued?'Issued '+date(x.issued):'Printed '+new Date().toLocaleDateString('en-GB')}${x.due?' · '+(invoice?'Payment due ':'Reply by ')+date(x.due):''}</header>
+ <h2>${esc(x.customer)}</h2><div class="note">${esc(x.address||'')}</div><h2>${esc(x.job||'Scope of work')}</h2><div class="note">${esc(x.notes||'')}</div>
+ <section><h2>${invoice?'Payment summary':'Payment stages'}</h2><table>
+ ${invoice?line('Invoice total',total)+line('Payments received',paid)+line(paid>total?'Credit':'Balance due',Math.abs(total-paid)):line('Deposit',first)+line('During works',second)+line('On completion',total-first-second)+line('Fixed quotation total',total)}
+ </table></section><footer>AT DERMYSHI LTD · Registered in England and Wales · Company no. 16124001<br>Registered office 94 Lausanne Road, London N8 0HP<br>07557 954457 · tdermyshi88@gmail.com · atdnorthlondon.co.uk</footer>
+ <script>window.onload=()=>window.print()<\/script></html>`);w.document.close()};
 $('newCalendarItem').onclick=()=>{$('calendarForm').classList.remove('hidden');$('calendarForm').reset()};
 $('cancelCalendar').onclick=()=>$('calendarForm').classList.add('hidden');
 $('calendarForm').onsubmit=e=>{e.preventDefault();state.calendar.push({id:id(),title:$('cTitle').value,date:$('cDate').value,customer:$('cCustomer').value,type:$('cType').value,notes:$('cNotes').value});persist('calendar');$('calendarForm').classList.add('hidden');e.target.reset()};
